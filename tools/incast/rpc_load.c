@@ -7,7 +7,9 @@
 //
 // -l LOAD is the offered response load as a fraction of -R RATE (bits/s).
 // Latency is from the scheduled arrival time to the last response byte, so it
-// includes waiting for a free connection. Output CSV: size,latency_us,wait_us.
+// includes waiting for a free connection. Output CSV:
+// size,latency_us,wait_us,arrival_ms (arrival_ms = scheduled arrival time
+// since the end of warm-up, so backlog can be plotted against time).
 //
 // CDF file: lines "<bytes> <cumulative probability>", increasing, last = 1.
 // Sizes are interpolated linearly between points.
@@ -156,7 +158,7 @@ int main(int argc, char **argv)
     if (!out || !conns || !idle || !pq || !buf || ep < 0)
         incast_die("setup");
     setvbuf(out, NULL, _IOFBF, 1 << 22);
-    fprintf(out, "size,latency_us,wait_us\n");
+    fprintf(out, "size,latency_us,wait_us,arrival_ms\n");
 
     int n_idle = 0;
     for (int i = 0; i < nconn; i++) {
@@ -177,7 +179,7 @@ int main(int argc, char **argv)
     int64_t t_end = t_warm + (int64_t)(dur * 1e9);
     int64_t next = t0 + (int64_t)(-log(uniform()) * mean_gap_ns);
     long pq_head = 0, pq_tail = 0, done = 0, issued = 0, dropped = 0;
-    double bytes_done = 0;
+    double bytes_done = 0, bytes_by_end = 0;
     struct epoll_event evs[256];
 
     while (!stop) {
@@ -226,10 +228,12 @@ int main(int argc, char **argv)
                 continue;
             int64_t t = incast_now_ns();
             if (c->t_arrival >= t_warm && c->t_arrival < t_end) {
-                fprintf(out, "%u,%.3f,%.3f\n", c->size, (t - c->t_arrival) / 1e3,
-                        (c->t_sent - c->t_arrival) / 1e3);
+                fprintf(out, "%u,%.3f,%.3f,%.3f\n", c->size, (t - c->t_arrival) / 1e3,
+                        (c->t_sent - c->t_arrival) / 1e3, (c->t_arrival - t_warm) / 1e6);
                 done++;
                 bytes_done += c->size;
+                if (t <= t_end)
+                    bytes_by_end += c->size;
             }
             if (pq_head < pq_tail) {
                 struct pending p = pq[pq_head % MAX_PENDING];
@@ -247,7 +251,8 @@ int main(int argc, char **argv)
     fclose(out);
     fprintf(stderr,
             "rpc_load: mean size %.0f B, lambda %.0f/s, issued %ld, measured %ld, "
-            "dropped %ld, achieved %.2f Gb/s\n",
-            cdf.mean, lambda, issued, done, dropped, bytes_done * 8 / dur / 1e9);
+            "dropped %ld, achieved %.2f Gb/s, completed by end %.2f Gb/s\n",
+            cdf.mean, lambda, issued, done, dropped, bytes_done * 8 / dur / 1e9,
+            bytes_by_end * 8 / dur / 1e9);
     return 0;
 }

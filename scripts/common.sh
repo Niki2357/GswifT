@@ -117,6 +117,7 @@ stop_swift() {
 # receiver netns (scripts/rxns.sh) instead of IFB; set RX_NS=rx, PEER_IP=10.10.2.2
 # and QMON_DEV=vh with it (scripts/use_veth.sh does).
 bn_up() {
+    [[ "${BN_KIND:-ifb}" == none ]] && return 0   # BN_KIND=none: no bottleneck
     if [[ "${BN_KIND:-ifb}" == veth ]]; then
         peer sudo BN_BURST="${BN_BURST:-1m}" "$REPO/scripts/rxns.sh" shape "${1:-$BN_RATE}" "${2:-$BN_LIMIT}" "${3:-$BN_ECN_US}"
     else
@@ -228,6 +229,15 @@ ensure_iperf_server() {
     local pre=""; [[ -n "${RX_NS:-}" ]] && pre="sudo ip netns exec $RX_NS"
     peer "for p in \$(seq $IPERF_PORT $((IPERF_PORT + n - 1))); do
               $pre ss -Hltn \"sport = :\$p\" | grep -q . || $pre iperf3 -s -D -p \$p; done"
+}
+
+# Host counters before/after a run on both hosts (scripts/host_snap.sh):
+# per-CPU time, softnet counters, NIC interrupts and drops, qdisc stats.
+# host_snap <dir> <tag>; analysis/hostcpu.py turns pairs into rates.
+host_snap() {
+    local dir="$1" tag="$2"
+    bash "$REPO/scripts/host_snap.sh" > "$dir/host_tx_$tag.txt" 2>&1 || true
+    peer "bash $REPO/scripts/host_snap.sh" > "$dir/host_rx_$tag.txt" 2>&1 || true
 }
 
 cleanup_all() {

@@ -32,18 +32,25 @@ rto_down() {
     sudo ip route replace $ROUTE0 dev "$IFACE" || true
     ROUTE0=""
 }
+# NOBN=1: no emulated bottleneck; the fan-in then meets the sender's own
+# 25 Gb/s NIC and qdisc (and the receiver's NIC) instead of the 10 Gb/s FIFO.
+NOBN="${NOBN:-0}"
 trap 'rto_down; cleanup_all' EXIT
 tag="${RTO_MIN:+-rto$RTO_MIN}"
+(( NOBN )) && { tag="-nobn$tag"; bn_down; export BN_KIND=none; }
 rto_up
 
-bn_up "$BN_RATE" "$LIMIT" "$BN_ECN_US"
+if (( NOBN )); then bn_down; else bn_up "$BN_RATE" "$LIMIT" "$BN_ECN_US"; fi
 for REP in $(rep_list); do
     for n in $FANIN; do
         for v in $VARIANTS; do
             d="$(run_dir e3_incast "$v-n$n$tag$(rep_suffix "$REP")")"
+            host_snap "$d" 0
             SWIFT_BASE_ARGS="--base-target 100 --trace-every 16" \
                 run_incast "$d" "$v" "$n" "$BYTES" "$ROUNDS"
-            printf 'bn_limit=%s\nrto_min=%s\n' "$LIMIT" "${RTO_MIN:-default}" >> "$d/meta.txt"
+            host_snap "$d" 1
+            printf 'bn_limit=%s\nrto_min=%s\nbottleneck=%s\n' "$LIMIT" "${RTO_MIN:-default}" \
+                "$( (( NOBN )) && echo nobn || echo ifb)" >> "$d/meta.txt"
         done
     done
 done

@@ -18,15 +18,21 @@ WORKLOADS="${WORKLOADS:-rpcmix websearch}"
 LOADS="${LOADS:-0.5 0.8}"
 VARIANTS="${VARIANTS:-swift swift-t200 cubic dctcp}"
 TAG="${TAG:-}"
+# NOBN=1: no emulated bottleneck (load is still relative to BN_RATE).
+NOBN="${NOBN:-0}"
+(( NOBN )) && { TAG="-nobn$TAG"; bn_down; export BN_KIND=none; }
 
-bn_up
+if (( NOBN )); then bn_down; else bn_up; fi
 for REP in $(rep_list); do
     for w in $WORKLOADS; do
         for l in $LOADS; do
             for v in $VARIANTS; do
                 d="$(run_dir e8_workload "$w-l$l-$v$TAG$(rep_suffix "$REP")")"
+                host_snap "$d" 0
                 SWIFT_BASE_ARGS="--base-target 100 --trace-every 16" \
                     run_rpc "$d" "$v" "$REPO/tools/incast/workloads/$w.cdf" "$l" "$DUR"
+                host_snap "$d" 1
+                (( NOBN )) && echo "bottleneck=nobn" >> "$d/meta.txt"
             done
         done
     done
