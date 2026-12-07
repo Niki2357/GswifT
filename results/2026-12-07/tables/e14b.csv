@@ -1,0 +1,2 @@
+run,variant,shape,load,workload,xmit_p50,xmit_p99,buffers_per_s,collapsed,sustained,bytes_per_buffer
+rpcmix-l0.8-swift-t200-shaped,swift-t200,1,0.8,rpcmix,1-2,16-32,175789.89295366933,True,0.4993937656632538,2840.8559631745866

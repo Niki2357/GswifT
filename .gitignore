@@ -29,13 +29,13 @@ results/2026-11-20b/e3_incast/
 results/2026-11-20b/e1_compare/
 results/2026-11-20b/e2_target/
 results/2026-11-20b/host/
-# Session 4 (2026-12-06*) raw files: local and in the session archive only.
-results/2026-12-06*/**/qmon.csv
-results/2026-12-06*/**/probe.csv
-results/2026-12-06*/**/rpc.csv
-results/2026-12-06*/**/iperf/
-results/2026-12-06*/**/snaps/
-results/2026-12-06*/**/qsojourn.txt
-results/2026-12-06*/**/xmitlat.txt
-results/2026-12-06*/**/incast.csv
-results/2026-12-06*/**/host_*.txt
+# Session 4 (2026-12-06*, 2026-12-07*) raw files: local and in the session archive only.
+results/2026-12-0[67]*/**/qmon.csv
+results/2026-12-0[67]*/**/probe.csv
+results/2026-12-0[67]*/**/rpc.csv
+results/2026-12-0[67]*/**/iperf/
+results/2026-12-0[67]*/**/snaps/
+results/2026-12-0[67]*/**/qsojourn.txt
+results/2026-12-0[67]*/**/xmitlat.txt
+results/2026-12-0[67]*/**/incast.csv
+results/2026-12-0[67]*/**/host_*.txt

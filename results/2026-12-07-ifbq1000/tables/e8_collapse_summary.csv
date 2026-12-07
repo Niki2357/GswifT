@@ -1,0 +1,7 @@
+bn,rate,conns,workload,load,variant,runs,collapsed,onset_min,onset_max,sustained_med
+ifb,10gbit,128,rpcmix,0.6,cubic,2,0,,,1.0
+ifb,10gbit,128,rpcmix,0.6,dctcp,2,0,,,1.0
+ifb,10gbit,128,rpcmix,0.6,swift-t200,2,2,0.0,0.15,0.3525
+ifb,10gbit,128,rpcmix,0.8,cubic,2,0,,,1.0
+ifb,10gbit,128,rpcmix,0.8,dctcp,2,0,,,1.0
+ifb,10gbit,128,rpcmix,0.8,swift-t200,2,2,0.0,0.0,0.263

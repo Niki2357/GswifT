@@ -1,0 +1,15 @@
+// Time in every softirq vector per CPU (3 = NET_RX, 6 = TASKLET, where IFB
+// does its work), plus the IFB qdisc sojourn on device index $1.
+// Window: @first..@last.
+tracepoint:irq:softirq_entry { @s[cpu] = nsecs; if (@first == 0) { @first = nsecs; } }
+tracepoint:irq:softirq_exit /@s[cpu]/ {
+    @ns[args->vec, cpu] = sum(nsecs - @s[cpu]);
+    delete(@s[cpu]);
+    @last = nsecs;
+}
+tracepoint:qdisc:qdisc_enqueue /args->ifindex == $1/ { @enq[args->skbaddr] = nsecs; }
+tracepoint:qdisc:qdisc_dequeue /args->ifindex == $1 && @enq[args->skbaddr]/ {
+    @sojourn_us = hist((nsecs - @enq[args->skbaddr]) / 1000);
+    @n = count();
+    delete(@enq[args->skbaddr]);
+}

@@ -1,0 +1,13 @@
+run,bn,rate,workload,load,conns,variant,rep,collapsed,onset,final_wait_ms,sustained
+rpcmix-l0.6-cubic-r1,ifb,10gbit,rpcmix,0.6,128,cubic,1,False,,0.01,1.0
+rpcmix-l0.6-cubic-r2,ifb,10gbit,rpcmix,0.6,128,cubic,2,False,,0.01,1.0
+rpcmix-l0.6-dctcp-r1,ifb,10gbit,rpcmix,0.6,128,dctcp,1,False,,0.01,1.0
+rpcmix-l0.6-dctcp-r2,ifb,10gbit,rpcmix,0.6,128,dctcp,2,False,,0.01,1.0
+rpcmix-l0.6-swift-t200-r1,ifb,10gbit,rpcmix,0.6,128,swift-t200,1,True,0.15,30051.05,0.35
+rpcmix-l0.6-swift-t200-r2,ifb,10gbit,rpcmix,0.6,128,swift-t200,2,True,0.0,31538.04,0.355
+rpcmix-l0.8-cubic-r1,ifb,10gbit,rpcmix,0.8,128,cubic,1,False,,0.03,1.0
+rpcmix-l0.8-cubic-r2,ifb,10gbit,rpcmix,0.8,128,cubic,2,False,,0.04,1.0
+rpcmix-l0.8-dctcp-r1,ifb,10gbit,rpcmix,0.8,128,dctcp,1,False,,0.03,1.0
+rpcmix-l0.8-dctcp-r2,ifb,10gbit,rpcmix,0.8,128,dctcp,2,False,,0.03,1.0
+rpcmix-l0.8-swift-t200-r1,ifb,10gbit,rpcmix,0.8,128,swift-t200,1,True,0.0,37013.68,0.262
+rpcmix-l0.8-swift-t200-r2,ifb,10gbit,rpcmix,0.8,128,swift-t200,2,True,0.0,36924.14,0.264

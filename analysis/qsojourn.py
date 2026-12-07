@@ -2,6 +2,9 @@
 
     python3 -m analysis.qsojourn results/2026-12-06
 
+Also E3 incast runs with QSOJ=1 (tables/e3_qsojourn.csv), including the
+per-vector softirq load of scripts/softirq_all.bt.
+
 Parses scripts/qsojourn.bt output (log2 histogram of enqueue-to-dequeue
 time at the bottleneck qdisc) and joins it with the RPC collapse verdict
 and Swift's RTT samples. Writes tables/e14.csv and prints medians per
@@ -63,6 +66,47 @@ def hist_stats(rows: list[tuple[float, float, int]]) -> dict[str, float]:
     return out
 
 
+VEC = {3: "netrx", 6: "tasklet"}
+
+
+def parse_softirq_vec(text: str) -> dict[str, float]:
+    """scripts/softirq_all.bt: busiest-core and total load per softirq vector
+    (NET_RX = 3, TASKLET = 6, where IFB runs), and qdisc dequeues per second."""
+    f, l = re.search(r"^@first: (\d+)", text, re.M), re.search(r"^@last: (\d+)", text, re.M)
+    if not (f and l) or int(l[1]) <= int(f[1]):
+        return {}
+    win = int(l[1]) - int(f[1])
+    out: dict[str, float] = {}
+    for vec, name in VEC.items():
+        ns = [int(v) for v in re.findall(rf"^@ns\[{vec}, \d+\]: (\d+)", text, re.M)]
+        out[f"{name}_busiest"] = max(ns, default=0) / win
+        out[f"{name}_cores"] = sum(ns) / win
+        out[f"{name}_ns"] = float(sum(ns))
+    n = re.search(r"^@n: (\d+)", text, re.M)
+    if n and int(n[1]):
+        out["dequeues_per_s"] = int(n[1]) / (win / 1e9)
+        out["tasklet_ns_per_dequeue"] = out["tasklet_ns"] / int(n[1])
+    return out
+
+
+def incast_row(run: Path) -> dict:
+    """E3 with QSOJ=1: round times, IFB sojourn and (if recorded) softirq load."""
+    meta = load_meta(run / "meta.txt")
+    row: dict = {"run": run.name, "variant": meta.get("variant"),
+                 "flows": int(meta.get("flows", 0)), "bn_limit": meta.get("bn_limit")}
+    inc = run / "incast.csv"
+    if inc.exists():
+        r = pd.read_csv(inc).groupby("round")["fct_us"].max() / 1e3
+        row["round_p50_ms"], row["round_p99_ms"] = float(r.median()), float(r.quantile(0.99))
+        row["goodput_gbps"] = row["flows"] * 65536 * 8 / (row["round_p50_ms"] / 1e3) / 1e9
+    f = run / "qsojourn.txt"
+    if f.exists():
+        text = f.read_text()
+        row.update(hist_stats(parse_hist(text)))
+        row.update({k: v for k, v in parse_softirq_vec(text).items() if not k.endswith("_ns")})
+    return row
+
+
 def run_row(run: Path) -> dict:
     meta = load_meta(run / "meta.txt")
     row: dict = {"run": run.name, "bn": meta.get("bottleneck", "?"),
@@ -113,6 +157,15 @@ def xmit_row(run: Path) -> dict:
 
 def main(argv: list[str]) -> None:
     root = Path(argv[1] if len(argv) > 1 else ".")
+    inc = sorted(d for d in (root / "e3_incast").glob("*") if (d / "qsojourn.txt").exists())
+    if inc:
+        (root / "tables").mkdir(exist_ok=True)
+        df = pd.DataFrame([incast_row(r) for r in inc])
+        df.to_csv(root / "tables/e3_qsojourn.csv", index=False)
+        with pd.option_context("display.width", 250, "display.max_columns", 30):
+            print(df.round(2).to_string(index=False))
+        if not (root / "e14_rpcqueue").exists():
+            return
     runs = sorted(d for d in (root / "e14_rpcqueue").glob("*") if (d / "meta.txt").exists())
     df = pd.DataFrame([run_row(r) for r in runs])
     (root / "tables").mkdir(exist_ok=True)
@@ -122,7 +175,8 @@ def main(argv: list[str]) -> None:
     s = df.groupby(keys)[num].median().reset_index()
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         print(s.round(3).to_string(index=False))
-    xr = sorted(d for d in (root / "e14b_xmit").glob("*") if (d / "meta.txt").exists())
+    xr = sorted(d for d in (root / "e14b_xmit").glob("*")
+                if (d / "meta.txt").exists() and (d / "rpc.csv").exists())
     if xr:
         x = pd.DataFrame([xmit_row(r) for r in xr])
         x.to_csv(root / "tables/e14b.csv", index=False)

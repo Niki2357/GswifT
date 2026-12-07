@@ -61,6 +61,9 @@ up() {
     modprobe ifb numifbs=1
     ip link show "$IFB" >/dev/null 2>&1 || ip link add "$IFB" type ifb
     ip link set "$IFB" mtu "$(cat /sys/class/net/"$IFACE"/mtu)" up
+    # IFB_QLEN: IFB's internal queue (default 32 buffers); each time it fills,
+    # the qdisc stops until IFB's tasklet drains it and wakes the queue.
+    [[ -n "${IFB_QLEN:-}" ]] && ip link set "$IFB" txqueuelen "$IFB_QLEN"
 
     tc qdisc add dev "$IFACE" handle ffff: ingress
     tc filter add dev "$IFACE" parent ffff: protocol ip u32 match u32 0 0 \

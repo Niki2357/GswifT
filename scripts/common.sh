@@ -121,7 +121,7 @@ bn_up() {
     if [[ "${BN_KIND:-ifb}" == veth ]]; then
         peer sudo BN_BURST="${BN_BURST:-1m}" "$REPO/scripts/rxns.sh" shape "${1:-$BN_RATE}" "${2:-$BN_LIMIT}" "${3:-$BN_ECN_US}"
     else
-        peer sudo BN_GRO="${BN_GRO:-on}" BN_BURST="${BN_BURST:-1m}" "$REPO/scripts/bottleneck.sh" up "${1:-$BN_RATE}" "${2:-$BN_LIMIT}" "${3:-$BN_ECN_US}"
+        peer sudo BN_GRO="${BN_GRO:-on}" BN_BURST="${BN_BURST:-1m}" IFB_QLEN="${IFB_QLEN:-}" "$REPO/scripts/bottleneck.sh" up "${1:-$BN_RATE}" "${2:-$BN_LIMIT}" "${3:-$BN_ECN_US}"
     fi
 }
 bn_down() {
@@ -196,6 +196,7 @@ write_meta() {  # write_meta <dir> key=value ...
         echo "bn_ecn_us=$BN_ECN_US"
         echo "bn_gro=${BN_GRO:-on}"
         echo "bn_burst=${BN_BURST:-1m}"
+        echo "ifb_qlen=${IFB_QLEN:-32}"
         echo "bn_kind=${BN_KIND:-ifb}"
         echo "tcp_ecn_sender=$(sysctl -n net.ipv4.tcp_ecn)"
         echo "rep=$REP"
