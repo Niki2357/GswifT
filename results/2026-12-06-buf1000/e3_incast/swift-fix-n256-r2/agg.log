@@ -1,0 +1,5 @@
+incast_agg: 100 rounds, 256 flows x 65536 B, mean QCT 92391.9 us
+
+real	0m9.934s
+user	0m0.429s
+sys	0m7.964s

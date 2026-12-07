@@ -1,0 +1,9 @@
+run,variant,shape,load,workload,xmit_p50,xmit_p99,buffers_per_s,collapsed,sustained,bytes_per_buffer
+rpcmix-l0.8-dctcp-noshape-r1,dctcp,0,0.8,rpcmix,1-2,2-4,74965.40891973116,False,1.0,13339.485696272865
+rpcmix-l0.8-dctcp-noshape-r2,dctcp,0,0.8,rpcmix,1-2,2-4,74960.76930196337,False,1.0,13340.311329673186
+rpcmix-l0.8-dctcp-shaped-r1,dctcp,1,0.8,rpcmix,2-4,4-8,113047.21479774427,False,1.0,8845.86145522582
+rpcmix-l0.8-dctcp-shaped-r2,dctcp,1,0.8,rpcmix,2-4,4-8,106352.61213038936,False,1.0,9402.683958283884
+rpcmix-l0.8-swift-t200-noshape-r1,swift-t200,0,0.8,rpcmix,1-2,2-4,81135.37621709424,False,1.0,12325.079966650997
+rpcmix-l0.8-swift-t200-noshape-r2,swift-t200,0,0.8,rpcmix,1-2,2-4,82637.97172590425,False,1.0,12100.974638109774
+rpcmix-l0.8-swift-t200-shaped-r1,swift-t200,1,0.8,rpcmix,1-2,8-16,329562.942825042,True,0.48275721379794057,1464.8407058745865
+rpcmix-l0.8-swift-t200-shaped-r2,swift-t200,1,0.8,rpcmix,1-2,8-16,328316.5089269491,True,0.49403775998371463,1504.7606396595754

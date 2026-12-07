@@ -1,0 +1,5 @@
+phc2sys[3306.725]: enp65s0f0np0 sys offset        15 s2 freq   -8776 delay    731
+phc2sys[3306.850]: enp65s0f0np0 sys offset         9 s2 freq   -8777 delay    731
+phc2sys[3306.975]: enp65s0f0np0 sys offset        14 s2 freq   -8769 delay    731
+phc2sys[3307.100]: enp65s0f0np0 sys offset       -10 s2 freq   -8789 delay    731
+phc2sys[3307.225]: enp65s0f0np0 sys offset        -5 s2 freq   -8787 delay    731

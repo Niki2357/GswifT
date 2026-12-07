@@ -1,0 +1,11 @@
+config,variant,flows,bottleneck,bn_limit,rto_min,runs,round_p50_ms,round_p99_ms,retx_pct,timeouts
+cubic-n256,cubic,256,ifb,10000,default,2,32.77,35.36,0.03,0.5
+cubic-n64,cubic,64,ifb,10000,default,2,8.0,9.21,0.0,0.0
+dctcp-n256,dctcp,256,ifb,10000,default,2,90.59,92.55,0.0,0.0
+dctcp-n64,dctcp,64,ifb,10000,default,2,22.45,23.36,0.0,0.0
+swift-fix-n256,swift-fix,256,ifb,10000,default,2,92.5,94.42,0.0,0.0
+swift-fix-n64,swift-fix,64,ifb,10000,default,2,23.57,24.77,0.0,0.0
+swift-n256,swift,256,ifb,10000,default,2,177.69,226.96,0.0,0.0
+swift-n64,swift,64,ifb,10000,default,2,30.68,49.8,0.0,0.0
+swift-nofrac-n256,swift-nofrac,256,ifb,10000,default,2,92.14,94.01,0.0,0.0
+swift-nofrac-n64,swift-nofrac,64,ifb,10000,default,2,21.98,23.38,0.0,0.0

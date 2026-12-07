@@ -1,0 +1,10 @@
+tcpdump: listening on enp65s0f0np0, link-type EN10MB (Ethernet), snapshot length 96 bytes
+325324 packets captured
+325324 packets received by filter
+0 packets dropped by kernel
+383 packets dropped by interface
+tcpdump: listening on enp65s0f0np0, link-type EN10MB (Ethernet), snapshot length 96 bytes
+325324 packets captured
+325324 packets received by filter
+0 packets dropped by kernel
+383 packets dropped by interface

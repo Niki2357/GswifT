@@ -22,10 +22,15 @@ For each new cumulative ACK number A (the matching rule of decomp.py):
 Outgoing packets carry no hardware timestamp (the capture records 0).
 
 Usage: python3 -m analysis.hwts RUN_DIR [RUN_DIR ...]
+       python3 -m analysis.hwts --root RESULTS_DATE_DIR
+         (every e13_hostdelay run with hardware captures; writes
+          tables/e13_hwts.csv, tables/e13_hwts_summary.csv and
+          figs/e13_rtt_split.png)
 """
 from __future__ import annotations
 
 import bisect
+import re
 import sys
 from pathlib import Path
 
@@ -108,6 +113,53 @@ def split(run: Path) -> pd.DataFrame:
     return j
 
 
+LINE_BPS = 25e9
+TRAIN_SLACK_US = 3.0
+MAX_POS = 8
+
+
+def trains(run: Path) -> dict[str, float]:
+    """Back-to-back arrival trains at the receiver, from NIC timestamps.
+
+    Consecutive data aggregates belong to one train when the next starts
+    within the previous one's transmission time at line rate (+3 µs). The
+    receive wait of the k-th aggregate of a train grows by a fixed step per
+    position if the core drains slower than line rate; then one aggregate
+    takes (arrival interval + step) to process, which gives the core's
+    service rate for this flow.
+    """
+    hw = sorted((p for p in read_pcap(run / "rx_hw.pcap")
+                 if p[0] > 0 and p[3] in DATA_PORTS and p[6] > 0), key=lambda p: p[0])
+    if len(hw) < 100:
+        return {}
+    t = np.array([p[0] for p in hw]) * 1e6
+    b = np.array([p[6] for p in hw], dtype=float)
+    brk = np.diff(t) > b[:-1] * 8 / LINE_BPS * 1e6 + TRAIN_SLACK_US
+    idx = np.r_[0, np.nonzero(brk)[0] + 1, len(t)]
+    pos = np.concatenate([np.arange(idx[i + 1] - idx[i]) for i in range(len(idx) - 1)])
+    sizes = np.array([b[idx[i]:idx[i + 1]].sum() for i in range(len(idx) - 1)])
+    hold = hold_times(run / "rx.pcap", run / "rx_hw.pcap", incoming_data=True)
+    where = {(p[2], (p[4] + p[6]) & 0xFFFFFFFF): k for k, p in enumerate(hw)}
+    k = np.array([where.get((a, e), -1) for a, e in zip(hold["port"], hold["end"])])
+    ok = k >= 0
+    hp, hu = pos[k[ok]], hold["us"].to_numpy()[ok]
+    row = {"train_kb_p50": float(np.median(sizes)) / 1e3,
+           "train_kb_mean": float(sizes.mean()) / 1e3}
+    med = []
+    for q in range(MAX_POS):
+        sel = hu[hp == q]
+        v = float(np.median(sel)) if len(sel) >= 20 else np.nan
+        row[f"wait_pos{q}"] = v
+        med.append(v)
+    xs = np.array([q for q, v in enumerate(med) if v == v])
+    if len(xs) >= 3:
+        step = float(np.polyfit(xs, np.array([med[q] for q in xs]), 1)[0])
+        arrival = float(np.median(b)) * 8 / LINE_BPS * 1e6
+        row["wait_step_us"] = step
+        row["service_gbps"] = float(np.median(b)) * 8 / (arrival + step) / 1e3
+    return row
+
+
 def summarize(run: Path) -> dict[str, float]:
     row: dict[str, float] = {"run": run.name}
     need = ["tx.pcap", "rx.pcap", "tx_hw.pcap", "rx_hw.pcap"]
@@ -122,10 +174,76 @@ def summarize(run: Path) -> dict[str, float]:
             row[f"{c}_mean"] = round(float(j[c].mean()), 1)
     if len(j):
         row["agg_pkts_p50"] = round(float(np.median(j["agg_bytes"])) / MSS, 1)
+    row.update({k: round(v, 1) for k, v in trains(run).items()})
     return row
 
 
+PARTS = [("rx_hold", "receiver: NIC to kernel", "#2a78d6"),
+         ("turnaround", "receiver: kernel and TCP (and emulator)", "#eb6834"),
+         ("ack_hold", "sender: NIC to kernel (ACK)", "#1baf7a"),
+         ("residual", "transmit paths and wires", "#8c8c8c")]
+
+
+def config_of(name: str) -> str:
+    return re.sub(r"-r\d+$", "", name)
+
+
+def plot_split(s: pd.DataFrame, out: Path) -> None:
+    """Stacked medians per configuration (knob none, one flow)."""
+    from analysis import figures  # noqa: F401
+    import matplotlib.pyplot as plt
+
+    d = s[s["config"].str.contains(r"-n1-.*-none")].copy()
+    if d.empty:
+        return
+    d["label"] = d["config"].str.replace(r"-none.*$", "", regex=True).str.replace("-n1-", " ")
+    bn_order = {"nobn": 0, "ifb": 1, "veth": 2}
+    rate = d["label"].str.extract(r" ([\d.]+)G")[0].astype(float).fillna(99)
+    d = d.assign(_b=d["label"].str.split().str[0].map(bn_order), _r=rate).sort_values(["_b", "_r"])
+    d["label"] = d["label"].str.replace("nobn", "no bn")
+    fig, ax = plt.subplots(figsize=(6.0, 3.2))
+    bottom = np.zeros(len(d))
+    for col, label, color in PARTS:
+        v = d[f"{col}_p50"].clip(lower=0).to_numpy()
+        ax.bar(d["label"], v, bottom=bottom, color=color, label=label, width=0.7,
+               edgecolor="white", linewidth=1)
+        bottom += v
+    ax.plot(d["label"], d["tx_rtt_p50"], "k_", markersize=14, label="RTT at sender tap")
+    ax.set_ylabel("Median (µs)")
+    ax.tick_params(axis="x", rotation=45, labelsize=7)
+    ax.legend(fontsize=6.5, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def main_root(root: Path) -> int:
+    runs = sorted(d for d in (root / "e13_hostdelay").glob("*")
+                  if (d / "rx_hw.pcap").exists() and (d / "tx_hw.pcap").exists())
+    df = pd.DataFrame([summarize(r) for r in runs])
+    if df.empty:
+        print("no runs with hardware captures")
+        return 1
+    df["config"] = df["run"].map(config_of)
+    (root / "tables").mkdir(exist_ok=True)
+    df.to_csv(root / "tables/e13_hwts.csv", index=False)
+    num = [c for c in df.columns if c not in ("run", "config")]
+    s = df.groupby("config", sort=False)[num].median().reset_index()
+    s.to_csv(root / "tables/e13_hwts_summary.csv", index=False)
+    (root / "figs").mkdir(exist_ok=True)
+    plot_split(s, root / "figs/e13_rtt_split.png")
+    cols = ["config", "matched"] + [f"{c}_p50" for c in
+                                    ("tx_rtt", "rx_hold", "turnaround", "ack_hold", "residual")] \
+        + ["rx_hold_p90", "agg_pkts_p50", "train_kb_p50", "wait_pos0", "wait_pos3",
+           "wait_pos7", "wait_step_us", "service_gbps"]
+    with pd.option_context("display.width", 250):
+        print(s[[c for c in cols if c in s]].to_string(index=False))
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--root"]:
+        return main_root(Path(argv[1]))
     df = pd.DataFrame([summarize(Path(a)) for a in argv])
     cols = ["run", "matched"] + [f"{c}_p50" for c in
                                  ("tx_rtt", "rx_hold", "turnaround", "ack_hold", "residual")] \

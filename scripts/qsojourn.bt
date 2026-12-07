@@ -1,0 +1,21 @@
+// Sojourn time of every packet in the bottleneck qdisc on device index $1
+// (enqueue to dequeue), plus NET_RX softirq time per CPU. Used by
+// scripts/run_e14_rpcqueue.sh, because the 10 ms queue monitor cannot see
+// sub-millisecond bursts. Window: @first..@last (see softirq.bt).
+tracepoint:qdisc:qdisc_enqueue /args->ifindex == $1/ { @enq[args->skbaddr] = nsecs; }
+tracepoint:qdisc:qdisc_dequeue /args->ifindex == $1 && @enq[args->skbaddr]/ {
+    $us = (nsecs - @enq[args->skbaddr]) / 1000;
+    @sojourn_us = hist($us);
+    @n = count();
+    @sum_us = sum($us);
+    delete(@enq[args->skbaddr]);
+}
+tracepoint:irq:softirq_entry /args->vec == 3/ {
+    @s[cpu] = nsecs;
+    if (@first == 0) { @first = nsecs; }
+}
+tracepoint:irq:softirq_exit /args->vec == 3 && @s[cpu]/ {
+    @rx_ns[cpu] = sum(nsecs - @s[cpu]);
+    delete(@s[cpu]);
+    @last = nsecs;
+}

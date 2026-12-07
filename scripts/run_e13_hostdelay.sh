@@ -19,6 +19,7 @@
 #         split       ... and the iperf3 server pinned to core $APP_CPU
 #         gso16k      sender gso_max_size 16 KB (smaller TSO bursts)
 #         rxhog       a CPU-bound process pinned to the receiver's IRQ core
+#         rxgrooff    receiver GRO off (per-packet receive processing)
 # CAP=1 adds header captures on both hosts (tx/rx.pcap, decomp.py), and
 # HWTS=1 a second capture per host with NIC hardware timestamps
 # (tx_hw/rx_hw.pcap, hwts.py); phc2sys keeps each NIC clock on system time.
@@ -34,6 +35,7 @@ TRACE_EVERY="${TRACE_EVERY:-4}"
 TAG="${TAG:-}"
 CAP="${CAP:-0}"
 HWTS="${HWTS:-0}"
+SOFTIRQ="${SOFTIRQ:-0}"   # 1: bpftrace NET_RX softirq time per CPU on both hosts
 IRQ_CPU="${IRQ_CPU:-2}"
 APP_CPU="${APP_CPU:-10}"
 CAP_FILTER="tcp portrange $IPERF_PORT-$((IPERF_PORT + IPERF_PORT_SPAN - 1))"
@@ -71,6 +73,7 @@ knob_up() {
         split) irq_pin; restart_iperf "$APP_CPU" ;;
         gso16k) sudo ip link set dev "$IFACE" gso_max_size 16384 ;;
         rxhog) irq_pin; restart_iperf "$APP_CPU"; hog_start ;;
+        rxgrooff) peer "IF=$RIF; sudo ethtool -K \$IF gro off" ;;
         *) die "unknown knob $1" ;;
     esac
 }
@@ -81,6 +84,7 @@ knob_down() {
         pin|coloc|split) irq_unpin; restart_iperf ;;
         gso16k) sudo ip link set dev "$IFACE" gso_max_size 65536 ;;
         rxhog) hog_stop; irq_unpin; restart_iperf ;;
+        rxgrooff) peer "IF=$RIF; sudo ethtool -K \$IF gro on" ;;
     esac
 }
 
@@ -169,9 +173,22 @@ for REP in $(rep_list); do
         mkdir -p "$d/snaps"
         ( for i in $(seq -w 0 $((DUR + 8))); do host_snap "$d/snaps" "$i"; sleep 0.9; done ) &
         snap_pid=$!
+        bt_pids=""
+        if (( SOFTIRQ )); then
+            # Starts after setup (about 3 s into run_bulk) and stops before
+            # the flow ends; per-packet cost does not depend on the window.
+            ( sleep 3.5; sudo timeout -s INT $((DUR - 2)) bpftrace -q "$REPO/scripts/softirq.bt" \
+                > "$d/softirq_tx.txt" 2>&1 ) &
+            bt_pids="$!"
+            peer "sleep 3.5; sudo timeout -s INT $((DUR - 2)) bpftrace -q $REPO/scripts/softirq.bt" \
+                > "$d/softirq_rx.txt" 2>&1 &
+            bt_pids+=" $!"
+        fi
         IPERF_EXTRA="$extra" run_bulk "$d" swift "$flows" "$DUR" \
             --base-target "$TARGET" --trace-every "$TRACE_EVERY"
-        kill "$snap_pid" 2>/dev/null || true; wait "$snap_pid" 2>/dev/null || true
+        kill "$snap_pid" 2>/dev/null || true
+        # shellcheck disable=SC2086
+        wait "$snap_pid" $bt_pids 2>/dev/null || true
         cap_stop "$d"
         printf 'bottleneck=%s\noffered=%s\nknob=%s\ncapture=%s\nhwts=%s\n' \
             "$bn" "$rate" "$knob" "$CAP" "$HWTS" >> "$d/meta.txt"

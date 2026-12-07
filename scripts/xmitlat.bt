@@ -1,0 +1,16 @@
+#include <linux/skbuff.h>
+#include <linux/netdevice.h>
+// Time spent in __dev_queue_xmit for packets sent to device index $1
+// (lock wait, enqueue, and any qdisc run this call performs). E14b.
+kprobe:__dev_queue_xmit /((struct sk_buff *)arg0)->dev->ifindex == $1/ {
+    @s[tid] = nsecs;
+    if (@first == 0) { @first = nsecs; }
+}
+kretprobe:__dev_queue_xmit /@s[tid]/ {
+    $ns = nsecs - @s[tid];
+    @xmit_us = hist($ns / 1000);
+    @n = count();
+    @sum_ns = sum($ns);
+    delete(@s[tid]);
+    @last = nsecs;
+}

@@ -49,3 +49,17 @@ def test_full_rate_drops_setup_intervals(tmp_path) -> None:
     ftx, frx = hostdelay.full_rate(tx, rx)
     assert len(ftx) == 3 and len(frx) == 3
     assert ftx["tx_bps"].min() >= 0.8 * 1e10
+
+
+def test_parse_softirq() -> None:
+    text = "\n".join([
+        "@pkts[3]: 1000", "@pkts[7]: 10", "@polls[3]: 100", "@polls[7]: 10",
+        "@rx_ns[3]: 2000000", "@rx_ns[7]: 50000", "elapsed_ns 4000000",
+    ])
+    r = hostdelay.parse_softirq(text)
+    assert r["netrx_core"] == pytest.approx(0.5)
+    assert r["netrx_ns_per_pkt"] == pytest.approx(2000)
+    assert r["pkts_per_poll"] == pytest.approx(10)
+    assert hostdelay.parse_softirq("") == {}
+    alt = text.replace("elapsed_ns 4000000", "@first: 1000000\n@last: 5000000")
+    assert hostdelay.parse_softirq(alt)["netrx_core"] == pytest.approx(0.5)

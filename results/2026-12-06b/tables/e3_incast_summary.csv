@@ -1,0 +1,5 @@
+config,variant,flows,bottleneck,bn_limit,rto_min,runs,round_p50_ms,round_p99_ms,retx_pct,timeouts
+cubic-n256-nobn,cubic,256,nobn,100,default,1,12.93,13.22,0.0,0.0
+cubic-n64-nobn,cubic,64,nobn,100,default,1,3.01,3.24,0.0,0.0
+swift-fix-n256-nobn,swift-fix,256,nobn,100,default,1,13.12,13.38,0.0,0.0
+swift-fix-n64-nobn,swift-fix,64,nobn,100,default,1,3.03,3.31,0.0,0.0

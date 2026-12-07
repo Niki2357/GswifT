@@ -1,0 +1,19 @@
+// Per-CPU NET_RX softirq time and NAPI work, for E13 (SOFTIRQ=1).
+// /proc/stat softirq time is tick-sampled on these kernels
+// (CONFIG_IRQ_TIME_ACCOUNTING off, NO_HZ_FULL), so it misses short softirqs
+// on otherwise idle cores; this measures them exactly.
+// No BEGIN/END: Ubuntu 22.04's bpftrace 0.14 cannot attach them. The window
+// is @first..@last (first and last NET_RX softirq seen).
+tracepoint:irq:softirq_entry /args->vec == 3/ {
+    @s[cpu] = nsecs;
+    if (@first == 0) { @first = nsecs; }
+}
+tracepoint:irq:softirq_exit /args->vec == 3 && @s[cpu]/ {
+    @rx_ns[cpu] = sum(nsecs - @s[cpu]);
+    delete(@s[cpu]);
+    @last = nsecs;
+}
+tracepoint:napi:napi_poll {
+    @pkts[cpu] = sum(args->work);
+    @polls[cpu] = count();
+}

@@ -111,8 +111,10 @@ run_incast() {  # run_incast <dir> <label> <flows> <bytes> <rounds> [extra swift
     qmon_start
     local pre=""; [[ -n "${RX_NS:-}" ]] && pre="sudo ip netns exec $RX_NS"
     peer "sudo rm -f /tmp/gswift_incast.csv"
-    peer "$pre $AGG -s $SELF_IP:$INCAST_PORT -n $flows -b $bytes -r $rounds -g 2000 -w 5 \
-          -o /tmp/gswift_incast.csv" 2>"$dir/agg.log" || log "incast_agg failed (see agg.log)"
+    # bash's time reports the aggregator's CPU (user + sys) against wall time:
+    # near 100% means the single-threaded receiver application is the limit.
+    peer "$pre bash -c 'time $AGG -s $SELF_IP:$INCAST_PORT -n $flows -b $bytes -r $rounds -g 2000 -w 5 \
+          -o /tmp/gswift_incast.csv'" 2>"$dir/agg.log" || log "incast_agg failed (see agg.log)"
     scp -q -o BatchMode=yes "$PEER:/tmp/gswift_incast.csv" "$dir/incast.csv" || log "no incast data"
     qmon_stop "$dir"
     nstat_save "$dir"

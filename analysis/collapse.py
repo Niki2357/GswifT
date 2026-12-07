@@ -109,6 +109,7 @@ def run_table(root: Path) -> pd.DataFrame:
         rows.append({
             "run": run.name,
             "bn": meta.get("bn_kind", "ifb"),
+            "rate": meta.get("bn_rate", "10gbit"),
             "workload": meta.get("workload", "?"),
             "load": float(meta.get("load", "nan")),
             "conns": int(float(meta.get("conns", 128))),
@@ -123,7 +124,7 @@ def run_table(root: Path) -> pd.DataFrame:
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    keys = ["bn", "conns", "workload", "load", "variant"]
+    keys = ["bn", "rate", "conns", "workload", "load", "variant"]
     g = df.groupby(keys)
     out = g.agg(runs=("collapsed", "size"), collapsed=("collapsed", "sum"),
                 onset_min=("onset", "min"), onset_max=("onset", "max"),
