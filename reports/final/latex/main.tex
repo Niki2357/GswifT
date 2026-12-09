@@ -25,7 +25,7 @@
   \state{GA}
   \country{USA}}
 
-\renewcommand{\shortauthors}{Kim, Park, Hu, Ye, and Zhao}
+\renewcommand{\shortauthors}{Hu, Park, Ye, Kim, and Zhao}
 
 \begin{abstract}
 A congestion control algorithm decides how fast each network connection may
@@ -39,12 +39,15 @@ MSwift, an extension for networks that spread one connection's packets over
 several paths, as a BPF program that loads into an unmodified Linux kernel,
 and compare their performance against Linux's standard algorithms Cubic and DCTCP.
 The algorithm itself works: it costs 131\,ns per acknowledgment and, with a
-200\us target, uses a 10\Gbps link as fully as DCTCP without losing packets.
+200\us target, GSwifT reached 95.5\% utilization of an emulated 10\Gbps
+bottleneck, compared with 96.9\% for DCTCP, with no observed retransmissions.
 However, the delay measurement does not work accurately. Most of what Linux measures is time spent
 inside the two computers rather than in the network, and it grows as a
 connection sends faster even when the network is idle. Swift mistakes this
-for congestion; under heavy request load it gets stuck delivering about half
-of the requested traffic, while Cubic and DCTCP deliver nearly all of it.
+for congestion; under heavy RPC load with the emulated bottleneck, GSwifT
+delivered 40--60\% of the offered traffic, while Cubic and DCTCP delivered
+nearly all of it. All three algorithms sustained the offered load through
+90\% in the no-emulator control.
 When many senders answer one receiver at once, Swift finishes sooner than
 Cubic and DCTCP, but Linux's 200\,ms loss timeout still dominates how long
 that takes. MSwift's tolerance for
@@ -76,9 +79,9 @@ close to that of an idle network even when links are nearly full.
 That result, however, comes from a very specific environment. Swift runs in
 Google's networking stack Snap~\cite{snap}, which bypasses the operating
 system kernel and drives the network card (NIC) directly. Its RTTs come from
-timestamps the NIC hardware records as packets leave and arrive, so they
-exclude time spent in the computers' software. The receiver also reports how
-long each packet waited inside it, so that a busy computer is not mistaken
+timestamps the NIC hardware records as packets leave and arrive, and it uses
+hardware and software timestamps to estimate fabric and endpoint delay
+separately. The receiver reports how long each packet waited inside it, so that a busy computer is not mistaken
 for a congested network, and a dedicated CPU core releases packets at
 precisely spaced times. A Linux TCP sender has none of this: it measures RTT
 in software, the measurement includes everything that happens inside both
@@ -146,7 +149,8 @@ makes the queue, and so the RTT, longer.
 
 \paragraph{Three ways to detect congestion} \emph{Cubic}~\cite{cubic},
 Linux's default, grows its window until the switch's buffer overflows and a
-packet is lost, then backs off; it keeps queues full by design.
+packet is lost, then backs off. In our drop-based configuration (no ECN),
+Cubic fills the buffer before it reacts.
 \emph{DCTCP}~\cite{dctcp} has the switch mark packets (an ECN mark) when its
 queue passes a threshold and backs off in proportion to the fraction marked;
 it keeps queues short but needs switch support. \emph{Swift} uses delay: a
@@ -342,6 +346,7 @@ packet-rate limit; we discuss both where they affect results
 (\S\ref{sec:h2}, \S\ref{sec:h4}).
 
 \subsection{Workloads and metrics}
+\label{sec:workloads}
 
 \begin{itemize}
 \item \textbf{Bulk}: 8 long flows (one iperf3 process each) for 15\,s, plus a
@@ -403,16 +408,29 @@ growth is the time a data packet waits in the receiver between the NIC
 and the kernel: 29\us at 0.5\Gbps, 175\us at a flow's maximum. The
 receiver's TCP itself answers in 4--7\us.
 
-The actual reason is burstiness. The sender's NIC transmits data in back-to-back
-bursts of 64\,KB chunks at its full 25\Gbps, while the receiver handles all
-packets of one flow on a single CPU core, which keeps up with only about
-17\Gbps. During each burst packets pile up waiting for that core: the longer the burst, the longer the last
-packet waits. In our tests, a faster sending rate meant longer bursts, hence more
-delay. When we slowed the receiving core, RTT increased; when we slowed the sender, which breaks up
-the trains, RTT decreased. Spreading the same traffic over eight flows (and so eight cores) removed the growth,
- and a competing CPU-heavy process on that core had no effect because receive processing preempts it.
+This delay is not caused by our emulated bottleneck: it appears with the
+bottleneck removed (``no bn'' in Figure~\ref{fig:split}), and the emulators
+only add 13--74\us on top (Figure~\ref{fig:rate}).
 
-Therefore, H1 is rejected: software RTT is not a network signal. On Linux, most of the delay Swift measures is time the
+We considered three hypotheses for this delay. (a)~\emph{CPU contention}:
+other work on the receiving core delays packet processing. (b)~\emph{A
+receive-side limit per flow}: the receiver handles all packets of one flow
+on a single CPU core, which keeps up with only about 17\Gbps. (c)~\emph{Sender
+burstiness}: the sender's NIC transmits data in back-to-back bursts of
+64\,KB chunks at its full 25\Gbps, faster than that core can drain them.
+Changing one factor at a time ruled out (a): a competing CPU-heavy process
+on that core had no effect, because receive processing preempts it. It
+supported (b) and (c) together: slowing the receiving core increased the
+RTT, slowing the sender (which breaks up the bursts) decreased it, and
+spreading the same traffic over eight flows, and so eight cores, removed the
+growth. During each burst packets pile up waiting for that core, and the
+longer the burst, the longer the last packet waits. A faster flow has more
+data in flight, so the sender emits longer runs of chunks back to back;
+longer bursts mean longer waits, so the delay grows with rate.
+
+Therefore, H1 is rejected: GSwifT's single Linux TCP RTT sample rose with
+sending rate even without an emulated bottleneck, so it is not a clean
+network signal. On Linux, most of the delay Swift measures is time the
 packet spends waiting inside the receiving computer, and it grows with the
 sender's own bursts. This is the ``endpoint'' delay that Swift's NIC
 timestamps and fabric/endpoint split exist to exclude, and GSwifT cannot
@@ -464,7 +482,7 @@ reached only 19--28\%. Staggering the targets is what helps, because the flows n
 lockstep.
 
 From these results, we conclude that H2 holds for targets of 200\us and more, about five times the
-idle RTT, but lower targets are limited by host and emulator delay.
+38\us idle TCP RTT, but lower targets are limited by host and emulator delay.
 
 \subsection{H3: Does host delay hurt Swift under RPC load?}
 \label{sec:h3}
@@ -482,7 +500,7 @@ When runs are stable, Swift's tail latency for short RPCs is equal to or
 slightly better than Cubic's and DCTCP's. At 50\% web-search load the p99
 slowdown, an RPC's latency divided by what it would be on an idle
 network, is 14.2 for Swift, 14.5 for DCTCP and 16.9 for Cubic. But above
-60--70\% load Swift collapses (Figure~\ref{fig:collapse}): it can no
+60--70\% load Swift collapses (as defined in \S\ref{sec:workloads}; Figure~\ref{fig:collapse}): it can no
 longer keep up with the requests, the client's backlog grows without limit,
 and it delivers only 40--60\% of the requested traffic, while Cubic and DCTCP
 deliver all or nearly all of it. The web-search
@@ -500,8 +518,8 @@ DCTCP's packets arrive in bursts, so GRO merges them into 9\,KB units.
 Collapsed Swift's packets arrive spaced apart, one at a time, so each stays a
 single 1.5\,KB packet: 330{,}000 of them per second. Collapsed Swift therefore
 keeps 5.5 receiver cores busy just for receiving, against 2--3 for DCTCP, and that
-processing time is mistaken for extra delay in its RTT samples. This creates a
-feedback loop: a lower rate spaces packets further apart, which means less
+processing time is mistaken for extra delay in its RTT samples. These
+measurements suggest a feedback loop: a lower rate spaces packets further apart, which means less
 merging, more per-packet work, higher measured delay, and still more cuts.
 
 Together these describe a vicious circle:
@@ -540,8 +558,9 @@ read as network congestion, resulting in a feedback loop of Swift cutting its ra
   \end{tabular}
 \end{table}
 
-Through the emulated 100-packet buffer, Swift finishes the largest incast
-($N=256$) in 887\,ms, against 3.1\,s for Cubic and DCTCP, because fewer of
+Through the emulated 100-packet buffer, at 256 connections, GSwifT with
+sub-packet pacing reduced p99 round completion time from 3.1\,s (Cubic and
+DCTCP) to 887\,ms, because fewer of
 its connections end a round waiting for a timeout. Every configuration,
 however, is dominated by Linux's 200\,ms minimum timeout: whenever a
 connection's last packet in a round is lost, nothing follows it to reveal the
@@ -549,8 +568,14 @@ loss, so the round waits for the timeout and completion times land near
 multiples of 200\,ms. At $N=64$ all three algorithms take the same
 213--218\,ms for this reason.
 
-Without the emulated bottleneck, no packet is lost and
-rounds are ten times faster.
+Without the emulated bottleneck, no packet is lost, every algorithm takes the
+same time (12.9--13.5\,ms at $N=256$), and p99 rounds take 3.2--3.5\,ms at 64 connections and 12.9--13.5\,ms at
+256. On
+our two hosts all incast connections come from one sender, whose own queues
+make connections wait their turn instead of dropping packets. The losses,
+timeouts and differences between algorithms above therefore come from the
+small emulated buffer, which behaves like a real switch's buffer, not from
+the computers.
 With a deep buffer (10{,}000 packets), nothing
 is lost, yet DCTCP and Swift took 109--115\,ms per round at $N=256$ against
 Cubic's 18\,ms. This was again because of the emulator: IFB's internal queue
@@ -567,8 +592,9 @@ one of the NICs or the receiver's processing, but we have not yet identified it.
 
 Through the experiments, we can conclude that H4 is partly supported: sub-packet windows shorten the largest incasts.
 However, it is Linux's loss timeout, rather than the algorithm, that decides
-most of the completion time. In a tuned datacenter network, the benefit of
-sub-packet windows would not be as prominent.
+most of the completion time. The table compares whole algorithms, so
+attributing the entire gain to sub-packet windows would require a run with
+them disabled.
 
 \subsection{H5: Does MSwift survive spraying?}
 \label{sec:h5}
@@ -598,7 +624,10 @@ $q$ rises from 0.1 to 0.35, while the $1/\sqrt{q}$ model predicts less than
 2$\times$ (Table~\ref{tab:spray}). MSwift's median filter can only discard slow samples if it has
 enough recent samples to work with, and it keeps half a window's worth. A
 single flow at 1\Gbps has a window of about nine packets, so the median
-spans just four samples and filters out slow ones only up to $q=0.1$. With
+spans just four samples. With one flow, the median filter maintained full
+throughput at $q=0.1$ and improved throughput from 0.24 to 0.58\Gbps at
+$q=0.25$; the $k=4$ variant maintained full throughput through $q=0.25$ with
+one flow and through $q=0.5$ with eight flows. With
 eight flows, each window shrinks to about one packet, so the ``median'' is
 simply the latest sample, and MSwift behaves almost exactly like Swift.
 However, turning on reordering tolerance, which cuts only after $k=4$ consecutive slow samples,
@@ -631,18 +660,20 @@ $q=0.5$ with eight flows. Thus, H5 is only partly supported: the median filter h
 \section{Conclusion}
 
 It is easy to implement Swift's algorithm on Linux. It fits in a small kernel program,
-costs 131\,ns per acknowledgment, and, with a 200\us target, fills a 10\Gbps
-link as well as DCTCP with a short queue and no lost packets. What is hard to
+costs 131\,ns per acknowledgment, and, with a 200\us target, reached 95.5\%
+utilization of the emulated 10\Gbps bottleneck (DCTCP: 96.9\%) with no
+observed retransmissions. What is hard to
 replace is the delay measurement. On Linux, most of each measured round trip is
 time inside the computers, mainly packets waiting for the single CPU core
 that receives their connection, and an algorithm running in TCP can neither
 see nor remove it when running. This sets a lower limit on usable targets and makes Swift
-unstable near that limit unless flows' targets differ. Also, heavy RPC
-load traps Swift in a collapse not seen with DCTCP and Cubic. 
+unstable near that limit unless flows' targets differ. Also, under heavy RPC load with the emulator enabled, GSwifT sustained only
+40--60\% of the offered traffic, a collapse not seen with DCTCP and Cubic or
+without the emulator. 
 Compared to sub-packet windows and MSwift's median filter, MSwift's reordering tolerance
 is the most important mechanism for it to survive spraying.
-In conclusion, while we believe our design of the GSwifT algorithm has potential to work,
-it needs changes on the hosts and better delay measurement to be competitive with standard congestion control algorithms.
+These results identify delay measurement as the main obstacle to using Swift
+with tight targets in our Linux testbed.
 
 
 \bibliographystyle{ACM-Reference-Format}
