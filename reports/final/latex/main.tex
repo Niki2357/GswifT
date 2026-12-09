@@ -412,7 +412,7 @@ delay. When we slowed the receiving core, RTT increased; when we slowed the send
 the trains, RTT decreased. Spreading the same traffic over eight flows (and so eight cores) removed the growth,
  and a competing CPU-heavy process on that core had no effect because receive processing preempts it.
 
-Therefore, software RTT is not a network signal. On Linux, most of the delay Swift measures is time the
+Therefore, H1 is rejected: software RTT is not a network signal. On Linux, most of the delay Swift measures is time the
 packet spends waiting inside the receiving computer, and it grows with the
 sender's own bursts. This is the ``endpoint'' delay that Swift's NIC
 timestamps and fabric/endpoint split exist to exclude, and GSwifT cannot
@@ -517,7 +517,7 @@ is actually long. Keeping at least four packets in flight
 (dashed line) recovers about half of the lost throughput but does not break
 the loop: 26--33\% of samples remain over target.
 
-In conclusion, the emulator triggers the collapse. When Swift sends a few
+In conclusion, H3 is supported. The emulator triggers the collapse. When Swift sends a few
 spaced-out packets, the receiver does more work per byte, and the resulting delay is
 read as network congestion, resulting in a feedback loop of Swift cutting its rate again.
 
@@ -565,7 +565,7 @@ samples stay near 3\,ms, far above target. We suspect that this delay
 comes from somewhere else on the path, possibly
 one of the NICs or the receiver's processing, but we have not yet identified it.
 
-Through the experiments, we can conclude that sub-packet windows partially help incast as they shorten the largest incasts.
+Through the experiments, we can conclude that H4 is partly supported: sub-packet windows shorten the largest incasts.
 However, it is Linux's loss timeout, rather than the algorithm, that decides
 most of the completion time. In a tuned datacenter network, the benefit of
 sub-packet windows would not be as prominent.
@@ -604,7 +604,7 @@ simply the latest sample, and MSwift behaves almost exactly like Swift.
 However, turning on reordering tolerance, which cuts only after $k=4$ consecutive slow samples,
 solves this problem because it does not need to keep a history. It works at any window size and delivers most
 of MSwift's benefit: it sustains full throughput up to
-$q=0.5$ with eight flows. Thus, MSwift's median filter and reordering tolerance are both needed to survive spraying.
+$q=0.5$ with eight flows. Thus, H5 is only partly supported: the median filter helps only when windows hold several packets, and reordering tolerance provides most of MSwift's benefit.
 
 
 %% ---------------------------------------------------------------------------
@@ -621,9 +621,10 @@ $q=0.5$ with eight flows. Thus, MSwift's median filter and reordering tolerance 
 \item We cannot separate host from network delay because the receiver cannot report its own queuing time
  without a substitute for NIC timestamps.
 
-\item We only tested one kernel family, one pair of servers, and one sender with virtual machines.
-  We look forward to running the experiments on physical nodes with two builds of the same
-  kernel version to get better accuracy on pacing and sub-packet windows.
+\item We only tested one kernel family, one pair of servers, and fan-in from one sender
+  rather than many. Pacing accuracy also differed between two builds of the same
+  kernel version, so it should be checked before trusting sub-packet windows on
+  another kernel.
 
 \end{itemize}
 %% ---------------------------------------------------------------------------
